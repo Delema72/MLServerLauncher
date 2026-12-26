@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check the checked-in Xcode project's syntax and local object references."""
-import pathlib, re, xml.etree.ElementTree as ET
+import pathlib, plistlib, re, xml.etree.ElementTree as ET
 
 root = pathlib.Path(__file__).resolve().parents[1]
 text = (root / 'GhidraIOS.xcodeproj/project.pbxproj').read_text()
@@ -54,4 +54,13 @@ for name in source_names | {'CoreBridge.h'}: assert (root / 'GhidraIOS' / name).
 products = {o['productName'] for o in objects.values() if o.get('isa') == 'XCSwiftPackageProductDependency'}
 assert products == {'Capstone', 'ZIPFoundation'}
 ET.parse(root / 'GhidraIOS.xcodeproj/xcshareddata/xcschemes/GhidraIOS.xcscheme')
+with (root / 'GhidraIOS/Info.plist').open('rb') as f:
+    info = plistlib.load(f)
+assert info.get('UIFileSharingEnabled') is True
+assert info.get('LSSupportsOpeningDocumentsInPlace') is True
+for obj in objects.values():
+    if obj.get('isa') == 'XCBuildConfiguration' and obj.get('name') in ('Debug', 'Release'):
+        settings = obj.get('buildSettings', {})
+        if settings.get('PRODUCT_BUNDLE_IDENTIFIER'):
+            assert settings.get('INFOPLIST_FILE') == 'GhidraIOS/Info.plist'
 print(f'PASS: project syntax, {len(objects)} object references, sources, packages and shared scheme')

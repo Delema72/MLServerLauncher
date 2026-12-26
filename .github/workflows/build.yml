@@ -24,6 +24,16 @@ jobs:
       - name: Build unsigned device app
         run: |
           xcodebuild -project GhidraIOS.xcodeproj -scheme GhidraIOS -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Verify access to app documents
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          with open('build/Build/Products/Release-iphoneos/GhidraIOS.app/Info.plist', 'rb') as f:
+              info = plistlib.load(f)
+          assert info.get('UIFileSharingEnabled') is True, info
+          assert info.get('LSSupportsOpeningDocumentsInPlace') is True, info
+          print('PASS: Files app can access Documents')
+          PY
       - name: Package unsigned IPA
         run: |
           mkdir -p package/Payload
@@ -42,7 +52,7 @@ jobs:
           echo "SIMULATOR_UDID=$SIMULATOR_UDID" >> "$GITHUB_ENV"
       - name: Build the simulator app
         run: |
-          xcodebuild -project GhidraIOS.xcodeproj -scheme GhidraIOS -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" -derivedDataPath simbuild CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project GhidraIOS.xcodeproj -scheme GhidraIOS -configuration Debug -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR_UDID,arch=arm64" -derivedDataPath simbuild ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
       - name: Run IPA import and ARM64 analysis on simulator
         run: |
           xcrun simctl boot "$SIMULATOR_UDID"
