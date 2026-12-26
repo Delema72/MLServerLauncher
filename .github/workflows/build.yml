@@ -1,0 +1,37 @@
+name: Build iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test the parser
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -O2 GhidraIOS/MachO.cpp Tests/core_cli.cpp -o /tmp/ghidra-ios-core-test
+          python3 Tests/test_core.py /tmp/ghidra-ios-core-test
+          python3 Tests/verify_project.py
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode
+        run: xcodebuild -version && swift --version
+      - name: Build unsigned device app
+        run: |
+          xcodebuild -project GhidraIOS.xcodeproj -scheme GhidraIOS -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p package/Payload
+          cp -R build/Build/Products/Release-iphoneos/GhidraIOS.app package/Payload/
+          cd package
+          zip -qry GhidraIOS-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GhidraIOS-unsigned
+          path: package/GhidraIOS-unsigned.ipa
+          if-no-files-found: error
