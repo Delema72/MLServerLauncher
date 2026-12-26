@@ -36,7 +36,9 @@ struct RootView: View {
 
 private struct OverviewView: View {
     @EnvironmentObject private var analysis: AnalysisService
+    @Environment(\.scenePhase) private var scenePhase
     @Binding var importing: Bool
+    @State private var documentFiles: [URL] = []
     var body: some View {
         NavigationStack {
             List {
@@ -47,6 +49,20 @@ private struct OverviewView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                     Text("Версия \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Файлы в папке приложения") {
+                    Text("В приложении «Файлы» скопируй файл в «На iPhone» → «Ghidra iOS», затем вернись сюда.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if documentFiles.isEmpty {
+                        Text("Папка пуста.").font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(documentFiles, id: \.self) { url in
+                            Button { analysis.open(url) } label: {
+                                Label(url.lastPathComponent, systemImage: "doc")
+                            }.disabled(analysis.busy)
+                        }
+                    }
+                    Button { refreshDocuments() } label: { Label("Обновить папку", systemImage: "arrow.clockwise") }
                 }
                 if !analysis.candidates.isEmpty {
                     Section("Файлы внутри архива") {
@@ -90,7 +106,16 @@ private struct OverviewView: View {
                 }
             }
             .navigationTitle("Ghidra iOS")
+            .onAppear { refreshDocuments() }
+            .onChange(of: scenePhase) { phase in
+                if phase == .active { refreshDocuments() }
+            }
         }
+    }
+
+    private func refreshDocuments() {
+        do { documentFiles = try AnalysisService.localDocuments() }
+        catch { analysis.error = "Не удалось прочитать папку приложения: \(error.localizedDescription)" }
     }
 }
 private struct InfoRow: View {

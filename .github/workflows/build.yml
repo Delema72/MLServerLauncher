@@ -35,11 +35,6 @@ jobs:
           name: GhidraIOS-unsigned
           path: package/GhidraIOS-unsigned.ipa
           if-no-files-found: error
-  simulator-smoke:
-    runs-on: macos-latest
-    needs: ios
-    steps:
-      - uses: actions/checkout@v4
       - name: Select an iPhone simulator
         run: |
           xcrun simctl list devices available --json > /tmp/ghidra-simulators.json
@@ -67,5 +62,6 @@ jobs:
           assert result['arch'] == 'arm64'
           assert result['candidates'] == 1 and result['functions'] > 0 and result['instructions'] > 0
           assert result['ipa_auto_open'] and result['zip_root_auto_open']
-          print('PASS: IPA and root ZIP import, Mach-O parsing and disassembly on iPhone simulator')
+          assert result['local_documents_import'] and result['file_sharing_enabled']
+          print('PASS: IPA, root ZIP and shared documents import on iPhone simulator')
           PY

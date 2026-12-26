@@ -29,6 +29,20 @@ final class AnalysisService: ObservableObject {
     private var temporaryFile: URL?
     private(set) var data: Data?
 
+    nonisolated static func localDocuments() throws -> [URL] {
+        guard let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            throw AppError(message: "Папка приложения недоступна.")
+        }
+        let files = try FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        )
+        return files.filter { url in
+            (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
     func open(_ url: URL) {
         guard !busy else { return }
         reset()
