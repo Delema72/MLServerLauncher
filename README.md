@@ -38,7 +38,7 @@ zip -qry GhidraIOS-unsigned.ipa Payload
 
 ## Сборка через GitHub Actions
 
-Помести **содержимое** каталога `Ghidra-iOS` в корень своего репозитория, включая скрытый каталог `.github`. Workflow `.github/workflows/build.yml` запускается при push в `main` или вручную через **Actions → Build iOS → Run workflow**. Если job `ios` завершился успешно, в артефактах будет `GhidraIOS-unsigned` с неподписанным IPA. Отдельная job проверяет ядро на Ubuntu. Доступность IPA появляется только после успешной сборки; исходный архив не содержит готового IPA.
+Workflow `.github/workflows/build.yml` запускается при push в `main` или вручную через **Actions → Build iOS → Run workflow**. Если job `ios` завершился успешно, в артефактах будет `GhidraIOS-unsigned` с неподписанным IPA. Отдельные jobs проверяют ядро на Ubuntu и импорт IPA с дизассемблированием на симуляторе iPhone. Результат симулятора не является проверкой на реальном устройстве.
 
 ## Проверка ядра отдельно
 
