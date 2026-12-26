@@ -22,7 +22,13 @@ struct GhidraIOSApp: App {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let output = documents.appendingPathComponent("ghidra-smoke.json")
         let sample = FileManager.default.temporaryDirectory.appendingPathComponent("ghidra-smoke-\(UUID().uuidString).ipa")
-        defer { try? FileManager.default.removeItem(at: sample) }
+        let rootZip = FileManager.default.temporaryDirectory.appendingPathComponent("ghidra-root-\(UUID().uuidString).zip")
+        let sidecar = FileManager.default.temporaryDirectory.appendingPathComponent("ghidra-sidecar-\(UUID().uuidString)")
+        defer {
+            try? FileManager.default.removeItem(at: sample)
+            try? FileManager.default.removeItem(at: rootZip)
+            try? FileManager.default.removeItem(at: sidecar)
+        }
         do {
             try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
             guard let executable = Bundle.main.executableURL else { throw AppError(message: "Нет исполняемого файла теста.") }
@@ -32,19 +38,29 @@ struct GhidraIOSApp: App {
             }
             analysis.open(sample)
             try await waitForAnalysis()
-            guard analysis.candidates.count == 1, let candidate = analysis.candidates.first else {
-                throw AppError(message: "Файл в тестовом IPA не найден.")
+            guard analysis.candidates.count == 1, let ipaReport = analysis.report,
+                  ipaReport.arch == "arm64", !ipaReport.functions.isEmpty else {
+                throw AppError(message: analysis.error ?? "Тестовый IPA не открыт автоматически.")
             }
-            analysis.openCandidate(candidate)
+            let ipaSHA = analysis.sha256
+            try Data([0, 1, 2, 3]).write(to: sidecar)
+            do {
+                let archive = try Archive(url: rootZip, accessMode: .create)
+                try archive.addEntry(with: "UnityFramework", fileURL: executable, compressionMethod: .deflate)
+                try archive.addEntry(with: "__MACOSX/._UnityFramework", fileURL: sidecar)
+            }
+            analysis.open(rootZip)
             try await waitForAnalysis()
-            guard let report = analysis.report, report.arch == "arm64", let first = report.functions.first else {
-                throw AppError(message: analysis.error ?? "Не удалось разобрать тестовый Mach-O.")
+            guard analysis.candidates.count == 1, analysis.candidates.first?.path == "UnityFramework",
+                  let report = analysis.report, report.arch == "arm64", let first = report.functions.first,
+                  analysis.sha256 == ipaSHA else {
+                throw AppError(message: analysis.error ?? "ZIP с бинарником в корне не открыт автоматически.")
             }
             let instructions = try analysis.instructions(for: first, page: 0, fileIdentity: analysis.sha256)
             guard !instructions.isEmpty else { throw AppError(message: "Capstone не вернул инструкции.") }
             let result: [String: Any] = ["ok": true, "arch": report.arch, "functions": report.functions.count,
                                          "instructions": instructions.count, "candidates": analysis.candidates.count,
-                                         "sha256": analysis.sha256]
+                                         "ipa_auto_open": true, "zip_root_auto_open": true, "sha256": analysis.sha256]
             try JSONSerialization.data(withJSONObject: result).write(to: output, options: .atomic)
         } catch {
             let result: [String: Any] = ["ok": false, "error": error.localizedDescription]

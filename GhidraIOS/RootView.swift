@@ -41,13 +41,15 @@ private struct OverviewView: View {
         NavigationStack {
             List {
                 Section {
-                    Button { importing = true } label: { Label("Открыть IPA или Mach-O", systemImage: "folder") }
+                    Button { importing = true } label: { Label("Открыть IPA, ZIP или Mach-O", systemImage: "folder") }
                         .disabled(analysis.busy)
                     Text("Файлы анализируются локально на устройстве.")
                         .font(.footnote).foregroundStyle(.secondary)
+                    Text("Версия \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if !analysis.candidates.isEmpty {
-                    Section("Файлы внутри IPA") {
+                    Section("Файлы внутри архива") {
                         Text("Выбери исполняемый файл или библиотеку.").font(.footnote).foregroundStyle(.secondary)
                         ForEach(analysis.candidates) { entry in
                             Button { analysis.openCandidate(entry) } label: {

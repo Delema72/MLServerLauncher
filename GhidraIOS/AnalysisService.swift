@@ -44,7 +44,14 @@ final class AnalysisService: ObservableObject {
                     }.value
                     archiveURL = url
                     candidates = items
-                    if items.isEmpty { throw AppError(message: "В IPA не найдены подходящие файлы. Открой Mach-O отдельно.") }
+                    if items.isEmpty { throw AppError(message: "В архиве не найдены подходящие файлы Mach-O.") }
+                    if items.count == 1, let candidate = items.first {
+                        let result = try await Task.detached(priority: .userInitiated) {
+                            try Self.extractAndLoad(url, candidate: candidate)
+                        }.value
+                        temporaryFile = result.1
+                        apply(result.0)
+                    }
                 } else {
                     let result = try await Task.detached(priority: .userInitiated) {
                         let copied = try Self.copyForAnalysis(url)
@@ -65,9 +72,7 @@ final class AnalysisService: ObservableObject {
         Task {
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    let extracted = try Self.extract(source, candidate: candidate)
-                    do { return (try Self.load(extracted, displayName: candidate.path), extracted) }
-                    catch { try? FileManager.default.removeItem(at: extracted); throw error }
+                    try Self.extractAndLoad(source, candidate: candidate)
                 }.value
                 if let old = temporaryFile { try? FileManager.default.removeItem(at: old) }
                 temporaryFile = result.1
@@ -94,26 +99,34 @@ final class AnalysisService: ObservableObject {
 
     nonisolated private static func listArchive(_ url: URL) throws -> [ArchiveCandidate] {
         let archive = try Archive(url: url, accessMode: .read)
+        let isIPA = url.pathExtension.lowercased() == "ipa"
         var result: [ArchiveCandidate] = []
         var seen = Set<String>()
         for entry in archive {
             let path = entry.path
-            guard entry.type == .file, path.hasPrefix("Payload/"), entry.uncompressedSize > 0,
+            guard entry.type == .file, (!isIPA || path.hasPrefix("Payload/")),
+                  !path.hasPrefix("__MACOSX/"), entry.uncompressedSize > 0,
                   entry.uncompressedSize <= maxBinaryBytes else { continue }
             let last = (path as NSString).lastPathComponent
+            guard !last.hasPrefix("._") else { continue }
             let ext = (last as NSString).pathExtension.lowercased()
-            guard ext.isEmpty || ext == "dylib" else { continue }
+            guard ext.isEmpty || ext == "dylib" || ext == "bin" else { continue }
             guard seen.insert(path).inserted else { continue }
             result.append(ArchiveCandidate(path: path, size: entry.uncompressedSize))
             if result.count >= 4096 { break }
         }
         return result.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
+    nonisolated private static func extractAndLoad(_ url: URL, candidate: ArchiveCandidate) throws -> (LoadedFile, URL) {
+        let extracted = try Self.extract(url, candidate: candidate)
+        do { return (try Self.load(extracted, displayName: candidate.path), extracted) }
+        catch { try? FileManager.default.removeItem(at: extracted); throw error }
+    }
     nonisolated private static func extract(_ url: URL, candidate: ArchiveCandidate) throws -> URL {
         let archive = try Archive(url: url, accessMode: .read)
         guard let entry = archive.first(where: { $0.path == candidate.path && $0.type == .file }),
               entry.uncompressedSize > 0, entry.uncompressedSize <= maxBinaryBytes else {
-            throw AppError(message: "Файл внутри IPA недоступен или слишком велик.")
+            throw AppError(message: "Файл внутри архива недоступен или слишком велик.")
         }
         let destination = FileManager.default.temporaryDirectory.appendingPathComponent("GhidraIOS-\(UUID().uuidString)")
         guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
@@ -125,7 +138,7 @@ final class AnalysisService: ObservableObject {
             var written: UInt64 = 0
             _ = try archive.extract(entry, consumer: { chunk in
                 let (next, overflow) = written.addingReportingOverflow(UInt64(chunk.count))
-                guard !overflow, next <= maxBinaryBytes else { throw AppError(message: "Файл внутри IPA превышает 1 ГБ.") }
+                guard !overflow, next <= maxBinaryBytes else { throw AppError(message: "Файл внутри архива превышает 1 ГБ.") }
                 try output.write(contentsOf: chunk)
                 written = next
             })

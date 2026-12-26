@@ -37,6 +37,7 @@ jobs:
           if-no-files-found: error
   simulator-smoke:
     runs-on: macos-latest
+    needs: ios
     steps:
       - uses: actions/checkout@v4
       - name: Select an iPhone simulator
@@ -65,5 +66,6 @@ jobs:
           assert result.get('ok'), result
           assert result['arch'] == 'arm64'
           assert result['candidates'] == 1 and result['functions'] > 0 and result['instructions'] > 0
-          print('PASS: IPA import, Mach-O parsing and Capstone disassembly on iPhone simulator')
+          assert result['ipa_auto_open'] and result['zip_root_auto_open']
+          print('PASS: IPA and root ZIP import, Mach-O parsing and disassembly on iPhone simulator')
           PY
